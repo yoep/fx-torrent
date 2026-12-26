@@ -26,7 +26,7 @@ crate-type = ["rlib"]
 [dependencies]
 async-trait = "0.1"
 axum = { version = "0.8", optional = true }
-base32 = "0.5"
+base32 = "1.0"
 base64 = "0.23"
 bitvec = "1.1"
 bitmask-enum = "2.2"
