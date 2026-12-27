@@ -1,5 +1,4 @@
 use crate::{Result, TorrentError};
-use base32::Alphabet;
 use hex::FromHex;
 use log::{debug, error, trace, warn};
 use serde::de::Visitor;
@@ -267,9 +266,9 @@ impl InfoHash {
             })?;
         } else if topic_length == 32 {
             trace!("Parsing info hash value as v1 base32");
-            let decoded_topic = base32::decode(Alphabet::Z, value).ok_or(
-                TorrentError::InvalidInfoHash("invalid base32 value".to_string()),
-            )?;
+            let decoded_topic = base32::Z.decode(value).map_err(|e| {
+                TorrentError::InvalidInfoHash(format!("invalid base32 value, {}", e))
+            })?;
 
             if decoded_topic.len() != 20 {
                 return Err(TorrentError::InvalidInfoHash(
