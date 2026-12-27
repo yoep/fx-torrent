@@ -3,16 +3,24 @@ use crate::{BlockIndex, PieceIndex};
 use std::cmp::Ordering;
 use std::ops::Range;
 
-/// The priority of a piece.
+/// The priority of a piece, which determines how urgently it is downloaded.
+///
+/// Priorities are ordered, a higher priority is requested before a lower one.
+/// Converting from an unknown `u8` value results in [PiecePriority::None].
 #[repr(u8)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum PiecePriority {
-    /// Indicates that there is no interest in this piece and the piece will be ignored
+    /// No interest in this piece, it will not be downloaded.
     None = 0,
+    /// The default priority for pieces that should be downloaded.
     Normal = 1,
+    /// Downloaded before pieces with a normal priority.
     High = 2,
+    /// Pieces just ahead of the data currently being read, e.g. by a stream.
     Readahead = 3,
+    /// The pieces that are needed right after the ones needed now.
     Next = 4,
+    /// The highest priority, the piece is needed immediately.
     Now = 5,
 }
 
@@ -65,33 +73,32 @@ impl From<u8> for PiecePriority {
     }
 }
 
+/// A piece of a torrent, which is downloaded as a sequence of [PieceBlock]s and verified against its hash.
+///
+/// A piece can span multiple files of the torrent.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Piece {
-    /// The hash information of the piece
+    /// The hash of the piece, used to validate its data.
     pub hash: InfoHash,
-    /// The index of the piece
+    /// The index of the piece within the torrent.
     pub index: PieceIndex,
-    /// The offset in bytes of the piece within the torrent
+    /// The offset in bytes of the piece within the torrent.
     pub offset: usize,
-    /// The piece length in bytes
+    /// The piece length in bytes.
     pub length: usize,
-    /// The priority of this piece
+    /// The download priority of this piece.
     pub priority: PiecePriority,
-    /// The (request) blocks of the piece.
+    /// The blocks that make up this piece, in order.
     pub blocks: Vec<PieceBlock>,
-    /// The availability of this piece
+    /// The number of known peers that have this piece.
     pub(crate) availability: u32,
 }
 
 impl Piece {
-    /// Create a new piece with default priority.
+    /// Create a new piece with the default priority.
     ///
-    /// # Arguments
-    ///
-    /// * `hash` - The hash information of the piece, this is used to validate the piece data.
-    /// * `index` - The index of the piece within the torrent.
-    /// * `offset` - The beginning offset of the piece within the torrent.
-    /// * `length` - The length of the piece bytes.
+    /// The piece is split into blocks of up to [PieceBlock::MAX_LEN] bytes,
+    /// the last block can be smaller.
     pub fn new(hash: InfoHash, index: PieceIndex, offset: usize, length: usize) -> Self {
         let num_of_blocks = (length + PieceBlock::MAX_LEN - 1) / PieceBlock::MAX_LEN;
         let mut blocks = Vec::with_capacity(num_of_blocks);
@@ -139,8 +146,8 @@ impl Piece {
         self.length
     }
 
-    /// Get the known availability of this piece within the torrent peers.
-    /// If no connections have been made yet to peers, this might return 0.
+    /// Get the number of known peers that have this piece.
+    /// This is 0 as long as no peer information is known.
     pub fn availability(&self) -> u32 {
         self.availability
     }
@@ -164,8 +171,8 @@ impl Piece {
     ///
     /// # Returns
     ///
-    /// It returns a `Range<usize>` indicating the piece's position in bytes within the torrent,
-    /// starting from its offset and extending to its length.
+    /// It returns the byte range of the piece within the torrent,
+    /// from its offset up to (excluding) `offset + length`.
     pub fn torrent_range(&self) -> Range<usize> {
         self.offset..(self.offset + self.length)
     }

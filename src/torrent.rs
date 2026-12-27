@@ -539,6 +539,15 @@ impl Torrent {
         self.inner.is_valid()
     }
 
+    /// Close the torrent and stop all of its activity.
+    ///
+    /// This signals the torrent to shut down and returns immediately; it doesn't wait
+    /// for the shutdown to finish. Afterwards, [Torrent::is_valid] returns `false` and
+    /// the torrent can no longer be used. Closing an already closed torrent has no effect.
+    pub fn close(&self) {
+        self.cancellation_token.cancel();
+    }
+
     /// Returns the unique peer id of this torrent.
     /// This ID is used within the peer clients to identify with remote peers.
     pub fn peer_id(&self) -> PeerId {
@@ -1794,8 +1803,29 @@ pub enum TorrentCommand {
     },
 }
 
-/// The torrent context data.
-/// This context can be shared by multiple [Torrent] instances, but only one [Torrent] instance can own the context.
+/// The internal state of a single torrent, owned exclusively by the torrent's background task.
+///
+/// The context is created when a [Torrent] is built (see [Torrent::request]) and moved into a
+/// spawned task, which runs `TorrentContext::run`. Multiple [Torrent] instances can point to the
+/// same context using the underlying command channel (see [Torrent::clone]).
+///
+/// # Task loop
+///
+/// The task loop waits on the following sources and handles whichever becomes ready first:
+///
+/// - **Commands**: the [TorrentCommand]s sent by the [Torrent] handle.
+/// - **Incoming peers**: the connections announced by the [PeerDiscovery] sources.
+/// - **Piece verification**: the results of the verification tasks are processed as soon as they
+///   complete, instead of waiting for the next tick, as readers (e.g. streams) might be waiting on
+///   these pieces.
+/// - **Ticks**: on every tick the lifecycle [Operation]s (e.g. connecting trackers, DHT and peers,
+///   retrieving metadata, validating files) are run in registration order.
+///
+/// # Closing/Canceling the context
+///
+/// The task loop of the context automatically ends when:
+/// - the cancellation token is cancelled
+///
 #[derive(Debug)]
 pub struct TorrentContext {
     /// The unique immutable handle of the torrent
@@ -1813,7 +1843,8 @@ pub struct TorrentContext {
     /// The pool of peer connections
     peer_pool: PeerPool,
 
-    /// The pieces of the torrent, these are only known if the metadata is available
+    /// The shared view of the pieces and files of the torrent including their completion and priority state.
+    /// This is only populated once the metadata is available.
     data_pool: DataPool,
     /// The data storage of the torrent.
     storage: Storage,

@@ -400,6 +400,7 @@ impl Extension for MyStrategy {
 */
 
 #![deny(unused_imports)]
+#![warn(missing_docs)]
 
 pub use compact::*;
 pub use config::*;
